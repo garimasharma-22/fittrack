@@ -7,11 +7,18 @@ import User from "../models/User";
 import { registerSchema, loginSchema } from "../validators/authValidator";
 import { createToken } from "../utils/jwt";
 
-const cookieOptions = {
+// Configure authentication cookies for local and production environments.
+const isProduction = process.env.NODE_ENV === "production";
+
+const cookieBaseOptions = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
-  sameSite: "lax" as const,
+  secure: isProduction,
+  sameSite: (isProduction ? "none" : "lax") as "none" | "lax",
   path: "/",
+};
+
+const cookieOptions = {
+  ...cookieBaseOptions,
   maxAge: 24 * 60 * 60 * 1000,
 };
 
@@ -134,10 +141,8 @@ export const register = async (
       user: safeUser(user),
     });
   } catch (error) {
-    // Clean up the uploaded image if registration fails.
     await removeImage(uploadedPublicId);
 
-    // Handle duplicate email errors, including concurrent registrations.
     if (
       typeof error === "object" &&
       error !== null &&
@@ -216,12 +221,7 @@ export const login = async (
 
 // Log out the authenticated user.
 export const logout = (_req: Request, res: Response): void => {
-  res.clearCookie("fittrack_token", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-  });
+  res.clearCookie("fittrack_token", cookieBaseOptions);
 
   res.status(200).json({
     success: true,
@@ -306,10 +306,8 @@ export const updateProfileImage = async (
     user.profileImage = newImage;
     await user.save();
 
-    // The database now references the new image.
     uploadedPublicId = undefined;
 
-    // Delete the old image only after the save succeeds.
     if (oldPublicId && oldPublicId !== newImage.publicId) {
       await removeImage(oldPublicId);
     }
